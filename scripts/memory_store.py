@@ -174,31 +174,31 @@ def problems_of_file(memory_dir, file_name, known):
     stem = file_name[:-3]
     data, body = parse_memory(text)
     if data is None:
-        return ["%s：没有 frontmatter" % file_name]
+        return ["%s: no frontmatter" % file_name]
     problems = []
     if data.get("name") != stem:
-        problems.append("%s：name（%r）与文件名不一致" % (file_name, data.get("name")))
+        problems.append("%s: name (%r) does not match the file name" % (file_name, data.get("name")))
     if not NAME.match(stem):
-        problems.append("%s：文件名只能用小写字母、数字和连字符" % file_name)
+        problems.append("%s: the file name may only use lowercase letters, digits and hyphens" % file_name)
     description = data.get("description")
     if not isinstance(description, str) or not description.strip() or "\n" in description:
-        problems.append("%s：description 必须是一行且不为空" % file_name)
+        problems.append("%s: description must be one non-empty line" % file_name)
         description = ""
     metadata = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
     kind = metadata.get("type")
     if kind not in TYPES:
-        problems.append("%s：metadata.type 必须是 %s 之一" % (file_name, "/".join(TYPES)))
+        problems.append("%s: metadata.type must be one of %s" % (file_name, "/".join(TYPES)))
     if not body.strip():
-        problems.append("%s：正文是空的" % file_name)
+        problems.append("%s: the body is empty" % file_name)
     if kind in NEEDS_WHY and body.strip():
         if not WHY.search(body):
-            problems.append("%s：这一类记忆的正文要有 **Why:** 一行" % file_name)
+            problems.append("%s: a memory of this type needs a **Why:** line in its body" % file_name)
         if not HOW.search(body):
-            problems.append("%s：这一类记忆的正文要有 **How to apply:** 一行" % file_name)
+            problems.append("%s: a memory of this type needs a **How to apply:** line in its body" % file_name)
     for link in LINK.findall(body + " " + str(description)):
         if "%s.md" % link.strip() not in known:
-            problems.append("%s：[[%s]] 没有对应的记忆文件" % (file_name, link.strip()))
-    problems += ["%s：像是含有凭据（%s）" % (file_name, label) for label in secrets_in(text)]
+            problems.append("%s: [[%s]] has no matching memory file" % (file_name, link.strip()))
+    problems += ["%s: looks like it contains a credential (%s)" % (file_name, label) for label in secrets_in(text)]
     return problems
 
 
@@ -210,18 +210,18 @@ def directory_problems(memory_dir):
         match = INDEX_LINE.match(line.strip())
         if match is None:
             if line.strip():
-                problems.append("MEMORY.md 第 %d 行不是一条记忆的指针" % number)
+                problems.append("MEMORY.md line %d is not a pointer to a memory" % number)
             continue
         pointed.setdefault(match.group("file"), []).append(number)
     for file_name, numbers in sorted(pointed.items()):
-        where = "第 %s 行" % "、".join(map(str, numbers))
+        where = "line %s" % ", ".join(map(str, numbers))
         if file_name not in known:
-            problems.append("MEMORY.md 指向不存在的文件：%s（%s）" % (file_name, where))
+            problems.append("MEMORY.md points to a file that does not exist: %s (%s)" % (file_name, where))
         if len(numbers) > 1:
-            problems.append("MEMORY.md 里 %s 出现了 %d 次（%s）" % (file_name, len(numbers), where))
+            problems.append("MEMORY.md lists %s %d times (%s)" % (file_name, len(numbers), where))
     for file_name in files:
         if file_name not in pointed:
-            problems.append("%s 在 MEMORY.md 里没有指针" % file_name)
+            problems.append("%s has no pointer in MEMORY.md" % file_name)
         problems += problems_of_file(memory_dir, file_name, known)
     return problems
 
@@ -234,9 +234,9 @@ def load_plan(path):
         with open(path, "r", encoding="utf-8") as handle:
             plan = json.load(handle)
     except (OSError, ValueError) as error:
-        raise PlanError("读不了计划文件 %s：%s" % (path, error))
+        raise PlanError("cannot read the plan file %s: %s" % (path, error))
     if not isinstance(plan, dict):
-        raise PlanError("计划文件必须是一个 JSON 对象")
+        raise PlanError("the plan file must be a JSON object")
     return plan
 
 
@@ -270,23 +270,23 @@ def words_of_sources(plan):
     """What the user typed in every source session, by session id — and which project each session belongs to."""
     sources = plan.get("sources")
     if not isinstance(sources, list) or not sources:
-        raise PlanError("计划里没有 sources（会话的来源）")
+        raise PlanError("the plan has no sources (the sessions the memories came from)")
     words, projects = {}, {}
     for source in sources:
         file_name = source.get("file") if isinstance(source, dict) else None
         if not isinstance(file_name, str) or not os.path.isfile(file_name):
-            raise PlanError("sources 里的会话文件不存在：%r" % (file_name,))
+            raise PlanError("a session file in sources does not exist: %r" % (file_name,))
         try:
             info = extract.read_session(file_name)
         except OSError as error:
-            raise PlanError("读不了会话文件 %s：%s" % (file_name, error))
+            raise PlanError("cannot read the session file %s: %s" % (file_name, error))
         if not info["records"]:
-            raise PlanError("会话文件是空的：%s" % file_name)
+            raise PlanError("the session file is empty: %s" % file_name)
         if info["records"] == info["dropped"].get("unparsable-line", 0):
-            raise PlanError("不是会话文件：%s" % file_name)
+            raise PlanError("not a session file: %s" % file_name)
         session_id = source.get("session_id") or info["session_id"]
         if info["session_id"] and source.get("session_id") and source["session_id"] != info["session_id"]:
-            raise PlanError("sources 里的会话 ID 与文件对不上：%s" % file_name)
+            raise PlanError("a session ID in sources does not match the file: %s" % file_name)
         words[session_id] = info["entries"]
         projects[session_id] = extract.project_dir_of(file_name)
     return words, projects
@@ -296,25 +296,25 @@ def check_evidence(item, what, words, errors):
     """Every memory rests on words the user typed; quotes are checked against the sessions."""
     evidence = item.get("evidence")
     if not isinstance(evidence, list) or not evidence:
-        errors.append("%s：没有依据" % what)
+        errors.append("%s: no evidence" % what)
         return
     for piece in evidence:
         if not isinstance(piece, dict):
-            errors.append("%s：依据的格式不对" % what)
+            errors.append("%s: the evidence has the wrong format" % what)
             continue
         raw = str(piece.get("quote", ""))
         quote = squash(raw)
         if len(quote) < 6:
-            errors.append("%s：依据的引文太短，至少要有 6 个字符，并且是用户原话" % what)
+            errors.append("%s: the quote is too short; it must be at least 6 characters and the user's own words" % what)
             continue
         entries = words.get(piece.get("session"))
         if entries is None:
-            errors.append("%s：依据指向的会话不在 sources 里" % what)
+            errors.append("%s: the evidence points to a session that is not in sources" % what)
             continue
         if not any(quote in squash(entry["text"]) for entry in entries):
-            errors.append("%s：这段引文不在那个会话里用户自己的话中：「%s…」" % (what, quote[:24]))
+            errors.append("%s: this quote is not among the user's own words in that session: \"%s…\"" % (what, quote[:24]))
         for label in secrets_in(raw):
-            errors.append("%s：依据的引文里像是含有凭据（%s），换一句不含它的引文" % (what, label))
+            errors.append("%s: the quote looks like it contains a credential (%s); use a quote without it" % (what, label))
 
 
 def overlap(a, b):
@@ -331,10 +331,10 @@ def overlap(a, b):
 def one_line(value, what, errors, required=True):
     if not isinstance(value, str) or not value.strip():
         if required or value not in ("", None):
-            errors.append("%s 不能为空" % what)
+            errors.append("%s must not be empty" % what)
         return ""
     if "\n" in value.strip():
-        errors.append("%s 必须是一行" % what)
+        errors.append("%s must be one line" % what)
     return value.strip()
 
 
@@ -353,21 +353,21 @@ def examine(plan, memories, removals, cwd, applied=None):
     place.update({id(d): i for i, d in enumerate(plan.get("deletions") or [], 1)})
     memory_dir = plan.get("memory_dir")
     if not isinstance(memory_dir, str) or not os.path.isabs(memory_dir):
-        raise PlanError("计划里的 memory_dir 必须是绝对路径")
+        raise PlanError("memory_dir in the plan must be an absolute path")
     folder = os.path.dirname(os.path.realpath(memory_dir))
     project_dir = os.path.basename(folder)
     if os.path.dirname(folder) != projects_root() or os.path.basename(os.path.realpath(memory_dir)) != "memory" or not project_dir:
-        errors.append("memory_dir 必须是 ~/.claude/projects/<项目目录>/memory，现在是 %s" % memory_dir)
+        errors.append("memory_dir must be ~/.claude/projects/<project directory>/memory, but it is %s" % memory_dir)
     words, session_projects = words_of_sources(plan)
     if not errors:
         # A session belongs to the project whose directory its file is in. A
         # file from anywhere else belongs to the project the user is in now.
         belongs = sorted({p for p in session_projects.values() if p})
         if belongs and belongs != [project_dir]:
-            errors.append("这些会话属于项目 %s，记忆应写进 %s，而不是 %s" % ("、".join(belongs), memory_dir_for(belongs[0]), memory_dir))
+            errors.append("these sessions belong to project %s; the memories belong in %s, not %s" % (", ".join(belongs), memory_dir_for(belongs[0]), memory_dir))
         if not belongs and project_dir != extract.project_dir_for_path(cwd):
             current = extract.project_dir_for_path(cwd)
-            errors.append("会话文件不在 ~/.claude/projects 下，记忆应写进当前项目（%s）的 %s，而不是 %s" % (current, memory_dir_for(current), memory_dir))
+            errors.append("the session files are not under ~/.claude/projects; the memories belong in %s of the current project (%s), not %s" % (memory_dir_for(current), current, memory_dir))
 
     existing = memory_files(memory_dir)
     planned = [m.get("file") for m in memories if isinstance(m, dict)]
@@ -376,62 +376,62 @@ def examine(plan, memories, removals, cwd, applied=None):
     texts, descriptions = {}, []
     for item in memories:
         number = place.get(id(item))
-        what = "记忆 [%s]" % number
+        what = "memory [%s]" % number
         if not isinstance(item, dict):
-            errors.append("%s：格式不对" % what)
+            errors.append("%s: wrong format" % what)
             continue
         file_name, action = item.get("file"), item.get("action")
         if not isinstance(file_name, str) or not file_name.endswith(".md") or not NAME.match(file_name[:-3]) or file_name == "MEMORY.md":
-            errors.append("%s：文件名要形如 some-name.md，只用小写字母、数字和连字符" % what)
+            errors.append("%s: the file name must look like some-name.md, using only lowercase letters, digits and hyphens" % what)
             continue
         if file_name in written_before:
             done["written"].append(file_name)
             continue
         if planned.count(file_name) > 1:
-            errors.append("%s：%s 在计划里出现了不止一次" % (what, file_name))
+            errors.append("%s: %s appears more than once in the plan" % (what, file_name))
         if file_name in gone:
-            errors.append("%s：%s 同时出现在要删除的清单里" % (what, file_name))
+            errors.append("%s: %s is also in the deletions" % (what, file_name))
         if action not in ("create", "update"):
-            errors.append("%s：action 只能是 create 或 update" % what)
+            errors.append("%s: action must be create or update" % what)
         elif action == "create" and file_name in existing:
-            errors.append("%s：%s 已经存在，要改它就用 update" % (what, file_name))
+            errors.append("%s: %s already exists; use update to change it" % (what, file_name))
         elif action == "update" and file_name not in existing:
-            errors.append("%s：%s 不存在，不能 update" % (what, file_name))
+            errors.append("%s: %s does not exist; cannot update" % (what, file_name))
         kind = item.get("type")
         if kind not in TYPES:
-            errors.append("%s：type 必须是 %s 之一" % (what, "/".join(TYPES)))
-        one_line(item.get("title"), "%s 的标题" % what, errors)
-        one_line(item.get("hook"), "%s 的钩子" % what, errors)
-        description = one_line(item.get("description"), "%s 的 description" % what, errors)
+            errors.append("%s: type must be one of %s" % (what, "/".join(TYPES)))
+        one_line(item.get("title"), "the title of %s" % what, errors)
+        one_line(item.get("hook"), "the hook of %s" % what, errors)
+        description = one_line(item.get("description"), "the description of %s" % what, errors)
         if len(description) > 300:
-            errors.append("%s：description 太长，超过 300 个字符" % what)
+            errors.append("%s: description is too long, over 300 characters" % what)
         body = item.get("body")
         if not isinstance(body, str) or not body.strip():
-            errors.append("%s：正文不能为空" % what)
+            errors.append("%s: the body must not be empty" % what)
             body = ""
         elif len(body) > 1500:
-            warnings.append("%s：正文超过 1500 个字符，记忆宜短" % what)
+            warnings.append("%s: the body is over 1500 characters; memories should be short" % what)
         if kind in NEEDS_WHY and body.strip():
             if not WHY.search(body):
-                errors.append("%s：这一类记忆的正文要有 **Why:** 一行" % what)
+                errors.append("%s: a memory of this type needs a **Why:** line in its body" % what)
             if not HOW.search(body):
-                errors.append("%s：这一类记忆的正文要有 **How to apply:** 一行" % what)
+                errors.append("%s: a memory of this type needs a **How to apply:** line in its body" % what)
         for link in LINK.findall(body + " " + description):
             if "%s.md" % link.strip() not in known:
-                errors.append("%s：[[%s]] 没有对应的记忆文件，已有的和本次要写的里面都没有" % (what, link.strip()))
+                errors.append("%s: [[%s]] has no matching memory file, neither existing nor to be written" % (what, link.strip()))
         for label in secrets_in(json.dumps({k: item.get(k) for k in ("title", "hook", "description", "body")}, ensure_ascii=False)):
-            errors.append("%s：像是含有凭据（%s）。凭据不能进记忆" % (what, label))
+            errors.append("%s: looks like it contains a credential (%s). Credentials never go into memories" % (what, label))
         if SUSPICIOUS.search(body + " " + description):
-            warnings.append("%s：正文里有一长串像随机字符串的内容，确认它不是凭据" % what)
+            warnings.append("%s: the body has a long run of characters that looks random; make sure it is not a credential" % what)
         if RELATIVE_DATE.search(body):
-            warnings.append("%s：正文里有相对时间的说法（今天、上周、最近……），换成具体日期" % what)
+            warnings.append("%s: the body uses a relative date (today, last week, recently, ...); use a concrete date" % what)
         if action == "update" and not squash(str(item.get("change", ""))):
-            errors.append("%s：update 要用 change 写明改了什么、为什么改" % what)
+            errors.append("%s: an update needs change to say what changed and why" % what)
         check_evidence(item, what, words, errors)
         if description:
             for other_number, other in descriptions:
                 if overlap(description, other) > 0.8:
-                    errors.append("%s：description 和记忆 [%d] 几乎相同，合成一条" % (what, other_number))
+                    errors.append("%s: the description is almost the same as memory [%d]; merge them" % (what, other_number))
             descriptions.append((number, description))
             texts[file_name] = (description + "\n" + body, number)
     # A new memory that repeats an existing one it does not update.
@@ -441,28 +441,28 @@ def examine(plan, memories, removals, cwd, applied=None):
                 continue
             with open(os.path.join(memory_dir, other), "r", encoding="utf-8") as handle:
                 if overlap(text, handle.read()) > 0.5:
-                    warnings.append("记忆 [%d] 和已有的 %s 很像：确认不是同一件事；是的话改用 update" % (number, other))
+                    warnings.append("memory [%d] looks a lot like the existing %s: make sure they are not the same; if they are, use update" % (number, other))
     for item in removals:
         number = place.get(id(item))
-        what = "删除 [D%s]" % number
+        what = "deletion [D%s]" % number
         if not isinstance(item, dict):
-            errors.append("%s：格式不对" % what)
+            errors.append("%s: wrong format" % what)
             continue
         file_name = item.get("file")
         if isinstance(file_name, str) and file_name in deleted_before:
             done["deleted"].append(file_name)
             continue
         if not isinstance(file_name, str) or file_name not in existing:
-            errors.append("%s：%s 不是这个记忆目录里的文件" % (what, file_name))
+            errors.append("%s: %s is not a file in this memory directory" % (what, file_name))
             continue
         if file_name in planned:
-            errors.append("%s：%s 同时出现在要写入的清单里" % (what, file_name))
+            errors.append("%s: %s is also in the memories to write" % (what, file_name))
         if not squash(str(item.get("reason", ""))):
-            errors.append("%s：要用 reason 写明为什么删" % what)
+            errors.append("%s: give a reason saying why it is deleted" % what)
         check_evidence(item, what, words, errors)
     for number, item in enumerate(plan.get("unsure") or [], 1):
         if isinstance(item, dict) and item.get("evidence"):
-            check_evidence(item, "拿不准 [U%d]" % number, words, errors)
+            check_evidence(item, "unsure [U%d]" % number, words, errors)
     return errors, warnings, words, existing, done
 
 
@@ -476,7 +476,7 @@ def short(time):
 def redact(text):
     """Credentials never reach a reply; a match is replaced by a marker."""
     for _, pattern in SECRET_PATTERNS:
-        text = pattern.sub("[已隐去]", text)
+        text = pattern.sub("[redacted]", text)
     return text
 
 
@@ -492,20 +492,20 @@ def recognised(words, sources):
     order = [s.get("session_id") for s in sources if isinstance(s, dict)]
     total = sum(len(words.get(key) or []) for key in order)
     if total > LIST_LIMIT:
-        return ["认出的用户消息共 %d 条，超过 %d 条，不在这里逐条列出。" % (total, LIST_LIMIT), ""]
+        return ["%d user messages were recognized, more than %d, so they are not listed one by one here." % (total, LIST_LIMIT), ""]
     lines = []
     for session_id in order:
         entries = words.get(session_id) or []
         if not entries:
             continue
-        lines.append("认出的用户消息 · %s（%d 条；只有这些才算用户自己的话）" % (str(session_id)[:8], len(entries)))
+        lines.append("Recognized user messages · %s (%d entries; only these count as the user's own words)" % (str(session_id)[:8], len(entries)))
         for number, entry in enumerate(entries, 1):
             marks = []
             if entry.get("repeat"):
-                marks.append("重复 %d 次" % (entry["repeat"]))
+                marks.append("duplicates: %d" % (entry["repeat"]))
             if entry.get("source") == "queue":
-                marks.append("中途插入")
-            tail_note = "（%s）" % "，".join(marks) if marks else ""
+                marks.append("typed mid-turn")
+            tail_note = " (%s)" % ", ".join(marks) if marks else ""
             lines.append("  %d. %s  %s  %s%s" % (number, short(entry.get("ts"))[5:], entry["kind"], redact(squash(entry["text"])[:20]), tail_note))
     return lines + [""]
 
@@ -514,18 +514,18 @@ def shown(piece):
     """``time, session: quote`` of one piece of evidence, leaving out what is missing."""
     parts = [p for p in (short(piece.get("time")), str(piece.get("session") or "")[:8]) if p]
     quote = squash(str(piece.get("quote", "")))[:120]
-    return "，".join(parts) + ("：" if parts else "") + quote
+    return ", ".join(parts) + (": " if parts else "") + quote
 
 
 def preview(plan, memories, removals, words, warnings, done=None):
-    lines = ["目标记忆目录：%s" % plan.get("memory_dir"), ""]
+    lines = ["Target memory directory: %s" % plan.get("memory_dir"), ""]
     sources = [s for s in plan.get("sources") or [] if isinstance(s, dict)]
     if sources:
-        lines.append("来源会话：")
+        lines.append("Source sessions:")
         for source in sources:
             entries = words.get(source.get("session_id")) or []
             times = sorted(e["ts"] for e in entries if e["ts"])
-            span = "，用户的话 %d 条，%s 至 %s" % (len(entries), short(times[0]), short(times[-1])) if times else ""
+            span = ", %d entries of the user's own, %s to %s" % (len(entries), short(times[0]), short(times[-1])) if times else ""
             lines.append("  - %s%s" % (source.get("session_id") or source.get("file"), span))
         lines.append("")
         lines += recognised(words, sources)
@@ -538,56 +538,56 @@ def preview(plan, memories, removals, words, warnings, done=None):
     todo = [m for m in memories if isinstance(m, dict) and m.get("file") not in done["written"]]
     to_remove = [d for d in removals if isinstance(d, dict) and d.get("file") not in done["deleted"]]
     if not memories and not removals and not unsure:
-        lines.append("没有找到值得长期记住的事，不会写任何东西。")
+        lines.append("Nothing was found worth remembering long-term; nothing will be written.")
         return "\n".join(lines)
     created = [(place[id(m)], m) for m in todo if m.get("action") == "create"]
     updated = [(place[id(m)], m) for m in todo if m.get("action") == "update"]
     # Whatever comes first in the plan is shown first.
-    groups = [("将更新的记忆", updated), ("将新增的记忆", created)]
+    groups = [("Memories to update", updated), ("Memories to create", created)]
     if updated and created and created[0][0] < updated[0][0]:
         groups.reverse()
     for heading, group in groups:
         if group:
-            lines.append("%s（%d 条）" % (heading, len(group)))
+            lines.append("%s (%d)" % (heading, len(group)))
             for number, item in group:
                 lines.append("  [%d] %s · %s" % (number, item.get("type"), item.get("file")))
-                lines.append("      标题：%s" % item.get("title"))
-                lines.append("      内容：%s" % item.get("description"))
+                lines.append("      Title: %s" % item.get("title"))
+                lines.append("      Description: %s" % item.get("description"))
                 if item.get("action") == "update":
-                    lines.append("      改动：%s" % item.get("change"))
+                    lines.append("      Change: %s" % item.get("change"))
                 for piece in item.get("evidence") or []:
                     if isinstance(piece, dict):
-                        lines.append("      依据（%s）" % shown(piece))
+                        lines.append("      Evidence (%s)" % shown(piece))
             lines.append("")
     if done["written"]:
-        lines.append("上次已经写入、这次不再写的（%d 条）：%s" % (len(done["written"]), "、".join(done["written"])))
+        lines.append("Written last time, skipped now (%d): %s" % (len(done["written"]), ", ".join(done["written"])))
         lines.append("")
     if done["deleted"]:
-        lines.append("上次已经删除、这次不再处理的（%d 条）：%s" % (len(done["deleted"]), "、".join(done["deleted"])))
+        lines.append("Deleted last time, skipped now (%d): %s" % (len(done["deleted"]), ", ".join(done["deleted"])))
         lines.append("")
     if to_remove:
-        lines.append("建议删除的记忆（%d 条）" % len(to_remove))
+        lines.append("Memories proposed for deletion (%d)" % len(to_remove))
         for item in to_remove:
             lines.append("  [D%d] %s" % (place[id(item)], item.get("file")))
-            lines.append("      理由：%s" % item.get("reason"))
+            lines.append("      Reason: %s" % item.get("reason"))
             for piece in item.get("evidence") or []:
                 if isinstance(piece, dict):
-                    lines.append("      依据（%s）" % shown(piece))
+                    lines.append("      Evidence (%s)" % shown(piece))
         lines.append("")
     if unsure:
-        lines.append("拿不准的（%d 条，默认不写）" % len(unsure))
+        lines.append("Unsure (%d, not written by default)" % len(unsure))
         for number, item in enumerate(unsure, 1):
             if isinstance(item, dict):
                 lines.append("  [U%d] %s" % (number, item.get("note")))
         lines.append("")
     if warnings:
-        lines.append("要你看一眼的：")
+        lines.append("Worth a look:")
         lines += ["  - %s" % warning for warning in warnings]
         lines.append("")
     if not todo and not to_remove:
-        lines.append("这一组条目上次都已经写过或删过了，这次没有要写的东西。")
+        lines.append("Every item in this selection was already written or deleted last time; there is nothing to write now.")
     else:
-        lines.append("这只是预览，还没有写任何文件。要写，请用 /%s --write 确认；只写其中几条用 /%s --write 1 3，删除用 --delete D1。没有点到的条目不写。" % (SKILL_NAME, SKILL_NAME))
+        lines.append("This is only a preview; nothing has been written. To write, confirm with /%s --write; to write only some, use /%s --write 1 3; to delete, use --delete D1. What is not named is not written." % (SKILL_NAME, SKILL_NAME))
     return "\n".join(lines)
 
 
@@ -640,7 +640,7 @@ def apply(plan, memories, removals, cwd, plan_path):
     applied = read_applied(plan_path)
     errors, warnings, _, _, done = examine(plan, memories, removals, cwd, applied)
     if errors:
-        raise PlanError("；".join(errors))
+        raise PlanError("; ".join(errors))
     memories = [item for item in memories if isinstance(item, dict) and item["file"] not in done["written"]]
     removals = [item for item in removals if isinstance(item, dict) and item["file"] not in done["deleted"]]
     memory_dir = plan["memory_dir"]
@@ -693,7 +693,7 @@ def apply(plan, memories, removals, cwd, plan_path):
         changed.append(index_path)
     except BaseException as error:
         if not changed:
-            raise PlanError("写不了，什么也没有改：%s" % error)
+            raise PlanError("cannot write; nothing was changed: %s" % error)
         for path in changed:  # put back what was changed, newest first
             data, mode = before[path]
             try:
@@ -703,7 +703,7 @@ def apply(plan, memories, removals, cwd, plan_path):
                     write_atomic(path, data, mode)
             except OSError:
                 pass
-        raise PlanError("写到一半失败，已经恢复原状：%s" % error)
+        raise PlanError("failed part-way; everything was rolled back: %s" % error)
     written = sorted(set(applied.get("written", [])) | {item["file"] for item in memories})
     deleted = sorted(set(applied.get("deleted", [])) | {item["file"] for item in removals})
     if memories or removals:
@@ -734,7 +734,7 @@ def command_check(args):
     else:
         print(text)
         if errors:
-            print("\n检查没有通过：")
+            print("\nThe check did not pass:")
             print("\n".join("  - %s" % error for error in errors))
     return 0 if not errors else 2
 
@@ -743,7 +743,7 @@ def command_apply(args):
     plan = load_plan(args.plan)
     memories, removals = select(plan, args.only, args.deletions)
     if args.confirm != token_of(plan.get("memory_dir"), memories, removals):
-        print(json.dumps({"error": "确认码不对。先对同一组条目运行 check 得到预览和确认码，等用户确认之后再 apply。"}, ensure_ascii=False))
+        print(json.dumps({"error": "wrong confirmation token. Run check on the same selection first to get the preview and the token, and apply only after the user confirms."}, ensure_ascii=False))
         return 2
     try:
         result = apply(plan, memories, removals, args.cwd or os.getcwd(), args.plan)
@@ -751,7 +751,7 @@ def command_apply(args):
         print(json.dumps({"error": str(error)}, ensure_ascii=False, indent=1))
         return 2
     except OSError as error:
-        print(json.dumps({"error": "写不了，什么也没有改：%s" % error}, ensure_ascii=False))
+        print(json.dumps({"error": "cannot write; nothing was changed: %s" % error}, ensure_ascii=False))
         return 2
     print(json.dumps(result, ensure_ascii=False, indent=1))
     return 0 if not result["problems_after"] else 1
@@ -759,7 +759,7 @@ def command_apply(args):
 
 def command_verify(args):
     if not os.path.isdir(args.memory_dir):
-        print(json.dumps({"error": "记忆目录不存在：%s" % args.memory_dir}, ensure_ascii=False))
+        print(json.dumps({"error": "the memory directory does not exist: %s" % args.memory_dir}, ensure_ascii=False))
         return 2
     problems = directory_problems(args.memory_dir)
     print(json.dumps({"memory_dir": args.memory_dir, "ok": not problems, "memories": len(memory_files(args.memory_dir)), "problems": problems}, ensure_ascii=False, indent=1))
@@ -768,7 +768,7 @@ def command_verify(args):
 
 def command_snapshot(args):
     if not os.path.isdir(args.memory_dir):
-        print("（记忆目录不存在：%s）" % args.memory_dir)
+        print("(the memory directory does not exist: %s)" % args.memory_dir)
         return 0
     for file_name in sorted(os.listdir(args.memory_dir)):
         path = os.path.join(args.memory_dir, file_name)
@@ -789,7 +789,7 @@ def command_clean(args):
     target = os.path.realpath(args.dir)
     temporary = os.path.realpath(tempfile.gettempdir())
     if os.path.dirname(target) != temporary or not os.path.basename(target).startswith("session-to-memory-") or os.path.islink(args.dir):
-        print(json.dumps({"error": "不是本技能建的工作目录，不删：%s" % args.dir}, ensure_ascii=False))
+        print(json.dumps({"error": "not a working directory this skill made; not removing it: %s" % args.dir}, ensure_ascii=False))
         return 2
     if os.path.isdir(target):
         shutil.rmtree(target)
