@@ -2,6 +2,43 @@
 
 A personal slash command: it distills **what the user actually said** in Claude Code session files into long-term memories, shows a preview first, and writes them into that project's memory directory after confirmation.
 
+## Install
+
+The [`skills`](https://www.skills.sh/docs/cli) CLI installs this repository as a Claude Code skill. It needs Node.js 22.20 or later; Claude Code, `python3` and `git` must be on your `PATH`.
+
+```bash
+# this project only: ./.claude/skills/session-to-memory
+npx skills add unfallenwill/session-to-memory -a claude-code
+
+# every project: ~/.claude/skills/session-to-memory
+npx skills add unfallenwill/session-to-memory -g -a claude-code
+
+# no prompts, for scripts and CI
+npx -y skills add unfallenwill/session-to-memory -a claude-code -y
+```
+
+`-a claude-code` picks Claude Code, `-g` switches from project to global scope, and `-y` skips the confirmation prompts. The repository holds one skill, so there is nothing to choose.
+
+A project install copies the repository to `./.claude/skills/session-to-memory/` (`SKILL.md`, `scripts/`, `tests/`, this README) and writes `skills-lock.json`, which records the installed commit. A global install copies it to `~/.claude/skills/session-to-memory/`.
+
+Check that it is there, then use it from Claude Code:
+
+```bash
+npx skills list        # add -g to list global skills
+```
+
+`npx skills list` prints `session-to-memory` with `Agents: Claude Code`. In Claude Code, run `/session-to-memory --list`.
+
+Update and remove:
+
+```bash
+npx skills check                      # is a newer commit available?
+npx skills update session-to-memory
+npx skills remove session-to-memory   # add -g for a global install
+```
+
+The CLI sends anonymous usage telemetry by default; set `DISABLE_TELEMETRY=1` to turn it off.
+
 ## Usage
 
 ```
